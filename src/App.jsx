@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 function App() {
   const [clampLength, setClampLength] = useState(638)
-  const [rawTubeLength, setRawTubeLength] = useState(6000)
+  const [rawTubeLength, setRawTubeLength] = useState(3000)
   const [parts, setParts] = useState([
     { id: 1, length: '', quantity: '' }
   ])
@@ -178,28 +178,29 @@ function App() {
         try {
           const result = strategy.fn()
           if (result && result.isValid) {
-            // Score: prioritize at least one safe tube, then minimize leftover (aim for 100% usage)
-            // At least one tube must be safe (at least one part > clampLen AND leftover >= 0)
-            const hasOneSafe = result.summary.safeTubes >= 1 ? 0 : 1000000
+            // Score: prefer safe tubes but allow nesting without them, minimize leftover (aim for 100% usage)
             const totalLeftover = result.summary.totalLeftover
+            const hasOneSafe = result.summary.safeTubes >= 1
             
-            // Calculate waste - we want leftover = 0 for 100% usage, but at least one tube must be safe
+            // Calculate waste - we want leftover = 0 for 100% usage
             let waste = 0
             let perfectTubes = 0 // Tubes with leftover = 0 (100% usage)
             result.tubes.forEach(tube => {
               if (tube.leftover <= 1) {
                 perfectTubes++ // Perfect consumption (100%)
               } else if (tube.leftover < clampLen) {
-                // Unsafe tube - heavy penalty (but allowed if at least one is safe)
-                waste += (clampLen - tube.leftover) * 500
+                // Unsafe tube - moderate penalty (prefer safe tubes but allow unsafe)
+                waste += (clampLen - tube.leftover) * 50
               } else {
                 // Safe tube - penalize leftover (prefer 100% usage)
                 waste += tube.leftover * 5
               }
             })
             
-            // Score: prioritize having at least one safe, then maximize perfect tubes, then minimize waste
-            const score = hasOneSafe + waste - (perfectTubes * 1000) + totalLeftover
+            // Score: prefer safe tubes (small bonus), maximize perfect tubes, minimize waste
+            // No safe tubes: small penalty (100) instead of huge penalty (1000000)
+            const safeBonus = hasOneSafe ? 0 : 100
+            const score = safeBonus + waste - (perfectTubes * 1000) + totalLeftover
             
             if (score < bestScore) {
               bestScore = score
@@ -222,9 +223,9 @@ function App() {
         return
       }
 
-      // Validate: At least one tube must be Safe
+      // Informational messages about safe tubes
       if (bestResult.summary.safeTubes === 0) {
-        setWarning('⚠️ WARNING: No tube in the nesting plan is Safe (at least one part length > clamp length AND leftover ≥ 0). At least one tube must be Safe for the plan to be valid.')
+        setWarning('ℹ️ INFO: No tube in the nesting plan is Safe (no part length > clamp length OR leftover < 0). Nesting completed for maximum material usage, but clamping may require manual handling.')
       } else if (bestResult.summary.safeTubes < bestResult.summary.totalTubes) {
         const unsafeCount = bestResult.summary.totalTubes - bestResult.summary.safeTubes
         setWarning(`ℹ️ INFO: ${unsafeCount} out of ${bestResult.summary.totalTubes} tube(s) are not Safe (no part length > clamp length OR leftover < 0). At least one tube is Safe, which is acceptable for maximum material usage.`)
@@ -633,8 +634,8 @@ function App() {
         let bestScore = Infinity
         const candidates = []
         
-            // Determine if we need a safe tube (at least one tube must have one part > clampLen)
-            const needsSafeTube = !hasSafeTube && remainingParts.length <= 10 // Need safe tube if we don't have one and few parts remain
+            // Try to get a safe tube if possible, but don't require it
+            const needsSafeTube = false // Allow nesting without safe tubes - prefer safe but not required
         
         // Strategy 1: Try different sort orders to find varied combinations
         const sortOrders = [
@@ -721,7 +722,7 @@ function App() {
             used: used,
             leftover: leftover,
             safe: (() => {
-            const hasLargePart = combination.some(cut => parseFloat(cut) > clampLen)
+            const hasLargePart = bestCombination.some(cut => parseFloat(cut) > clampLen)
             return hasLargePart && leftover >= 0
           })(),
             isFinal: false
@@ -900,7 +901,7 @@ function App() {
         const leftover = maxLength - newTotal
         
         // Must be safe if required (at least one part > clampLen AND leftover >= 0), otherwise allow 100% usage (leftover >= 0)
-        const currentParts = [...combo, part]
+        const currentParts = [...combination, part]
         const hasLargePart = currentParts.some(cut => parseFloat(cut) > clampLen)
         const isSafe = hasLargePart && leftover >= 0
         if ((mustBeSafe ? isSafe : leftover >= 0)) {
@@ -998,10 +999,6 @@ function App() {
       improved = false
       passes++
       
-      // Check if we have at least one safe tube (at least one part > clampLen AND leftover >= 0)
-      const safeTubes = optimizedTubes.filter(t => t.safe)
-      const hasSafeTube = safeTubes.length > 0
-      
       // Sort tubes by leftover - work on tubes with leftover first (aim to minimize leftover)
       const tubesWithSpace = optimizedTubes
         .map((t, idx) => ({ 
@@ -1041,7 +1038,7 @@ function App() {
                 const sourceNewUsed = sourceTube.used - partVal
                 const sourceNewLeftover = maxTubeLength - sourceNewUsed
                 
-                // Check if we can maintain at least one safe tube
+                // Calculate safety status for source and target (for reference, not blocking)
                 const sourceParts = sourceTube.cuts.filter(c => c !== partVal)
                 const sourceHasLargePart = sourceParts.some(c => parseFloat(c) > clampLen)
                 const sourceWillBeSafe = sourceHasLargePart && sourceNewLeftover >= 0
@@ -1050,16 +1047,11 @@ function App() {
                 const targetHasLargePart = targetParts.some(c => parseFloat(c) > clampLen)
                 const targetWillBeSafe = targetHasLargePart && newLeftover >= 0
                 
-                // Count remaining safe tubes if we move
-                const remainingSafeCount = optimizedTubes.filter((t, idx) => 
-                  idx !== tubeIdx && idx !== loc.tubeIdx && t.safe
-                ).length
-                
                 // Allow move if:
                 // 1. Target gets closer to 0 (reduces leftover)
-                // 2. We maintain at least one safe tube (either source or target stays safe, or we have others)
-                if (sourceNewLeftover >= 0 && 
-                    (hasSafeTube || targetWillBeSafe || sourceWillBeSafe || remainingSafeCount > 0)) {
+                // 2. Source and target both remain valid (leftover >= 0)
+                // Note: Safe tubes are preferred but not required
+                if (sourceNewLeftover >= 0) {
                   // Move the part
                   sourceTube.cuts.splice(loc.partIdx, 1)
                   sourceTube.used = sourceNewUsed
@@ -1094,10 +1086,10 @@ function App() {
       }
     }
     
-    // Final check: Ensure at least one tube has one part > clampLen
+    // Optional: Try to create at least one safe tube if possible (preferred but not required)
     const finalSafeTubes = optimizedTubes.filter(t => t.safe)
     if (finalSafeTubes.length === 0 && optimizedTubes.length > 0) {
-      // Find tube with largest part and ensure it has one part > clampLen
+      // Try to create one safe tube if possible, but don't fail if we can't
       let targetTube = null
       let maxPartSize = 0
       
@@ -1109,42 +1101,38 @@ function App() {
         }
       })
       
-      // If target tube doesn't have a part > clampLen, try to add one
-      if (targetTube) {
-        const hasLargePart = targetTube.cuts.some(c => parseFloat(c) > clampLen)
-        if (!hasLargePart) {
-          // Find parts > clampLen from other tubes to move here
-          for (let otherIdx = 0; otherIdx < optimizedTubes.length; otherIdx++) {
-            const otherTube = optimizedTubes[otherIdx]
-            if (otherTube === targetTube) continue
-            
-            const largeParts = otherTube.cuts.filter(c => parseFloat(c) > clampLen).sort((a, b) => a - b)
-            for (const part of largeParts) {
-              const partVal = parseFloat(part) || 0
-              if (targetTube.used + partVal <= maxTubeLength) {
-                const partIdx = otherTube.cuts.indexOf(part)
-                if (partIdx > -1) {
-                  otherTube.cuts.splice(partIdx, 1)
-                  otherTube.used -= partVal
-                  otherTube.leftover = maxTubeLength - otherTube.used
-                  const otherHasLargePart = otherTube.cuts.some(c => parseFloat(c) > clampLen)
-                  otherTube.safe = otherHasLargePart && otherTube.leftover >= 0
-                  
-                  targetTube.cuts.push(part)
-                  targetTube.used += partVal
-                  targetTube.leftover = maxTubeLength - targetTube.used
-                  targetTube.safe = partVal > clampLen && targetTube.leftover >= 0
-                  
-                  break
-                }
+      // If target tube doesn't have a part > clampLen, try to add one (if it improves efficiency)
+      if (targetTube && !targetTube.cuts.some(c => parseFloat(c) > clampLen)) {
+        // Find parts > clampLen from other tubes to move here (only if it doesn't worsen leftover)
+        for (let otherIdx = 0; otherIdx < optimizedTubes.length; otherIdx++) {
+          const otherTube = optimizedTubes[otherIdx]
+          if (otherTube === targetTube) continue
+          
+          const largeParts = otherTube.cuts.filter(c => parseFloat(c) > clampLen).sort((a, b) => a - b)
+          for (const part of largeParts) {
+            const partVal = parseFloat(part) || 0
+            // Only move if it doesn't significantly worsen leftover (within 50mm)
+            if (targetTube.used + partVal <= maxTubeLength && 
+                (maxTubeLength - (targetTube.used + partVal)) <= (targetTube.leftover + 50)) {
+              const partIdx = otherTube.cuts.indexOf(part)
+              if (partIdx > -1) {
+                otherTube.cuts.splice(partIdx, 1)
+                otherTube.used -= partVal
+                otherTube.leftover = maxTubeLength - otherTube.used
+                const otherHasLargePart = otherTube.cuts.some(c => parseFloat(c) > clampLen)
+                otherTube.safe = otherHasLargePart && otherTube.leftover >= 0
+                
+                targetTube.cuts.push(part)
+                targetTube.used += partVal
+                targetTube.leftover = maxTubeLength - targetTube.used
+                targetTube.safe = partVal > clampLen && targetTube.leftover >= 0
+                
+                break
               }
             }
-            
-            if (targetTube.safe) break
           }
-        } else {
-          // Already has large part, just ensure leftover >= 0
-          targetTube.safe = targetTube.leftover >= 0
+          
+          if (targetTube.safe) break
         }
       }
     }
@@ -1372,7 +1360,7 @@ function App() {
       return {
         tubes,
         summary,
-        isValid: safeTubesCount > 0 && tubes.length > 0
+        isValid: tubes.length > 0 // Allow nesting even without safe tubes
       }
     } catch (error) {
       console.error('Error in validateAndFormatResult:', error)
