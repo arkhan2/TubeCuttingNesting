@@ -275,7 +275,10 @@ function App() {
         const tube = tubes[bestTubeIndex]
         tube.cuts.push(partLength)
         tube.used += partLength
-        tube.leftover = maxTubeLength - tube.used
+        // Ensure used doesn't exceed maxTubeLength
+        tube.used = Math.min(tube.used, maxTubeLength)
+        // Ensure leftover is never negative
+        tube.leftover = Math.max(0, maxTubeLength - tube.used)
         // Safe if: at least one part length > clampLen AND leftover >= 0
         const hasLargePart = tube.cuts.some(cut => parseFloat(cut) > clampLen)
         tube.safe = hasLargePart && tube.leftover >= 0
@@ -294,7 +297,7 @@ function App() {
           tubeNumber: tubes.length + 1,
           cuts: [partLength],
           used: partLength,
-          leftover: maxTubeLength - partLength,
+          leftover: Math.max(0, maxTubeLength - partLength),
           safe: partLength > clampLen && (maxTubeLength - partLength) >= 0,
           isFinal: isLastPart
         })
@@ -332,7 +335,10 @@ function App() {
         const tube = tubes[worstTubeIndex]
         tube.cuts.push(partLength)
         tube.used += partLength
-        tube.leftover = maxTubeLength - tube.used
+        // Ensure used doesn't exceed maxTubeLength
+        tube.used = Math.min(tube.used, maxTubeLength)
+        // Ensure leftover is never negative
+        tube.leftover = Math.max(0, maxTubeLength - tube.used)
         // Safe if: at least one part length > clampLen AND leftover >= 0
         const hasLargePart = tube.cuts.some(cut => parseFloat(cut) > clampLen)
         tube.safe = hasLargePart && tube.leftover >= 0
@@ -351,7 +357,7 @@ function App() {
           tubeNumber: tubes.length + 1,
           cuts: [partLength],
           used: partLength,
-          leftover: maxTubeLength - partLength,
+          leftover: Math.max(0, maxTubeLength - partLength),
           safe: partLength > clampLen && (maxTubeLength - partLength) >= 0,
           isFinal: isLastPart
         })
@@ -378,7 +384,10 @@ function App() {
         if (currentTotal + partLength <= tubeLimit) {
           tubes[i].cuts.push(partLength)
           tubes[i].used += partLength
-          tubes[i].leftover = maxTubeLength - tubes[i].used
+          // Ensure used doesn't exceed maxTubeLength
+          tubes[i].used = Math.min(tubes[i].used, maxTubeLength)
+          // Ensure leftover is never negative
+          tubes[i].leftover = Math.max(0, maxTubeLength - tubes[i].used)
           tubes[i].safe = tubes[i].leftover >= clampLen
           if (isLastPart) {
             tubes.forEach((t, idx) => t.isFinal = (idx === i))
@@ -400,7 +409,7 @@ function App() {
           tubeNumber: tubes.length + 1,
           cuts: [partLength],
           used: partLength,
-          leftover: maxTubeLength - partLength,
+          leftover: Math.max(0, maxTubeLength - partLength),
           safe: partLength > clampLen && (maxTubeLength - partLength) >= 0,
           isFinal: isLastPart
         })
@@ -472,7 +481,10 @@ function App() {
         const tube = tubes[bestTubeIndex]
         tube.cuts.push(partLength)
         tube.used += partLength
-        tube.leftover = maxTubeLength - tube.used
+        // Ensure used doesn't exceed maxTubeLength
+        tube.used = Math.min(tube.used, maxTubeLength)
+        // Ensure leftover is never negative
+        tube.leftover = Math.max(0, maxTubeLength - tube.used)
         // Safe if: at least one part length > clampLen AND leftover >= 0
         const hasLargePart = tube.cuts.some(cut => parseFloat(cut) > clampLen)
         tube.safe = hasLargePart && tube.leftover >= 0
@@ -491,7 +503,7 @@ function App() {
           tubeNumber: tubes.length + 1,
           cuts: [partLength],
           used: partLength,
-          leftover: maxTubeLength - partLength,
+          leftover: Math.max(0, maxTubeLength - partLength),
           safe: partLength > clampLen && (maxTubeLength - partLength) >= 0,
           isFinal: isLastPart
         })
@@ -704,7 +716,10 @@ function App() {
         
         if (bestCombination && bestCombination.length > 0) {
           const used = bestCombination.reduce((sum, p) => sum + p, 0)
-          const leftover = maxTubeLength - used
+          // Ensure used doesn't exceed maxTubeLength
+          const clampedUsed = Math.min(used, maxTubeLength)
+          // Ensure leftover is never negative
+          const leftover = Math.max(0, maxTubeLength - clampedUsed)
           
           // Remove used parts
           bestCombination.forEach(part => {
@@ -719,7 +734,7 @@ function App() {
           tubes.push({
             tubeNumber: tubes.length + 1,
             cuts: [...bestCombination],
-            used: used,
+            used: clampedUsed,
             leftover: leftover,
             safe: (() => {
             const hasLargePart = bestCombination.some(cut => parseFloat(cut) > clampLen)
@@ -739,7 +754,8 @@ function App() {
               partFreq.delete(largestPart)
             }
             
-            const leftover = maxTubeLength - largestPart
+            // Ensure leftover is never negative
+            const leftover = Math.max(0, maxTubeLength - largestPart)
             // Safe if: part length > clampLen AND leftover >= 0
             const isSafe = largestPart > clampLen && leftover >= 0
             if (isSafe) hasSafeTube = true
@@ -1054,18 +1070,20 @@ function App() {
                 if (sourceNewLeftover >= 0) {
                   // Move the part
                   sourceTube.cuts.splice(loc.partIdx, 1)
-                  sourceTube.used = sourceNewUsed
-                  sourceTube.leftover = sourceNewLeftover
+                  sourceTube.used = Math.min(sourceNewUsed, maxTubeLength)
+                  // Ensure leftover is never negative
+                  sourceTube.leftover = Math.max(0, maxTubeLength - sourceTube.used)
                   const sourcePartsAfter = sourceTube.cuts
                   const sourceHasLargePartAfter = sourcePartsAfter.some(c => parseFloat(c) > clampLen)
-                  sourceTube.safe = sourceHasLargePartAfter && sourceNewLeftover >= 0
+                  sourceTube.safe = sourceHasLargePartAfter && sourceTube.leftover >= 0
                   
                   tube.cuts.push(partVal)
-                  tube.used = newUsed
-                  tube.leftover = newLeftover
+                  tube.used = Math.min(newUsed, maxTubeLength)
+                  // Ensure leftover is never negative
+                  tube.leftover = Math.max(0, maxTubeLength - tube.used)
                   const targetPartsAfter = tube.cuts
                   const targetHasLargePartAfter = targetPartsAfter.some(c => parseFloat(c) > clampLen)
-                  tube.safe = targetHasLargePartAfter && newLeftover >= 0
+                  tube.safe = targetHasLargePartAfter && tube.leftover >= 0
                   
                   // Update index
                   partIndex.get(partVal).splice(partIndex.get(partVal).indexOf(loc), 1)
@@ -1117,14 +1135,16 @@ function App() {
               const partIdx = otherTube.cuts.indexOf(part)
               if (partIdx > -1) {
                 otherTube.cuts.splice(partIdx, 1)
-                otherTube.used -= partVal
-                otherTube.leftover = maxTubeLength - otherTube.used
+                otherTube.used = Math.max(0, otherTube.used - partVal)
+                // Ensure leftover is never negative
+                otherTube.leftover = Math.max(0, maxTubeLength - otherTube.used)
                 const otherHasLargePart = otherTube.cuts.some(c => parseFloat(c) > clampLen)
                 otherTube.safe = otherHasLargePart && otherTube.leftover >= 0
                 
                 targetTube.cuts.push(part)
-                targetTube.used += partVal
-                targetTube.leftover = maxTubeLength - targetTube.used
+                targetTube.used = Math.min(targetTube.used + partVal, maxTubeLength)
+                // Ensure leftover is never negative
+                targetTube.leftover = Math.max(0, maxTubeLength - targetTube.used)
                 targetTube.safe = partVal > clampLen && targetTube.leftover >= 0
                 
                 break
@@ -1221,8 +1241,8 @@ function App() {
         const tube = {
           tubeNumber: tubes.length + 1,
           cuts: [...bestCombination],
-          used: used,
-          leftover: maxTubeLength - used,
+          used: Math.min(used, maxTubeLength),
+          leftover: Math.max(0, maxTubeLength - used),
           safe: (maxTubeLength - used) >= clampLen,
           isFinal: isLastTube
         }
@@ -1250,7 +1270,7 @@ function App() {
           tubeNumber: tubes.length + 1,
           cuts: [part],
           used: part,
-          leftover: maxTubeLength - part,
+          leftover: Math.max(0, maxTubeLength - part),
           safe: (maxTubeLength - part) >= clampLen,
           isFinal: true
         })
@@ -1331,7 +1351,10 @@ function App() {
         }
         tube.tubeNumber = index + 1
         tube.used = tube.cuts.reduce((sum, cut) => sum + (parseFloat(cut) || 0), 0)
-        tube.leftover = maxTubeLength - tube.used
+        // Ensure used doesn't exceed maxTubeLength (safety check)
+        tube.used = Math.min(tube.used, maxTubeLength)
+        // Ensure leftover is never negative
+        tube.leftover = Math.max(0, maxTubeLength - tube.used)
         // Safe if: at least one part length > clampLen AND leftover >= 0 (non-negative)
         const hasLargePart = tube.cuts.some(cut => parseFloat(cut) > clampLen)
         tube.safe = hasLargePart && tube.leftover >= 0
